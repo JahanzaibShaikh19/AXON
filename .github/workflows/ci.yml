@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: axon
+          POSTGRES_PASSWORD: axon_password
+          POSTGRES_DB: axon
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U axon -d axon"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+    - uses: actions/checkout@v4
+
+    # Node.js setup
+    - name: Setup Node
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+        cache: 'npm'
+    - run: npm ci
+      working-directory: gateway
+    - run: npm run lint
+      working-directory: gateway
+    - run: npm test
+      working-directory: gateway
+
+    # Python setup
+    - name: Setup Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+        cache: 'pip'
+    - name: Install Python deps
+      run: pip install -r requirements.txt
+      working-directory: router
+    - name: Run Python tests
+      run: pytest
+      working-directory: router
+
+    # Docker build images
+    - name: Build Docker images
+      run: |
+        docker build -t axon-gateway ./gateway
+        docker build -t axon-router ./router

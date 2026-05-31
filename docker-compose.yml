@@ -1,0 +1,70 @@
+version: '3.8'
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: axon-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: axon-postgres
+    environment:
+      POSTGRES_USER: axon
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-axon_password}
+      POSTGRES_DB: axon
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+
+  pgvector:
+    image: ankane/pgvector:latest
+    container_name: axon-pgvector
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-axon_password}
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgvector_data:/var/lib/postgresql/data
+
+  gateway:
+    build: ./gateway
+    container_name: axon-gateway
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=development
+      - REDIS_URL=redis://redis:6379
+      - DB_URL=postgresql://axon:${DB_PASSWORD:-axon_password}@postgres:5432/axon
+    depends_on:
+      - redis
+      - postgres
+    volumes:
+      - ./gateway:/app
+
+  router:
+    build: ./router
+    container_name: axon-router
+    ports:
+      - "8000:8000"
+    environment:
+      - REDIS_URL=redis://redis:6379
+      - DB_URL=postgresql://axon:${DB_PASSWORD:-axon_password}@postgres:5432/axon
+    depends_on:
+      - redis
+      - postgres
+    volumes:
+      - ./router:/app
+
+volumes:
+  redis_data:
+  postgres_data:
+  pgvector_data:
+  gateway_data:
+  router_data:
